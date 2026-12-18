@@ -16,4 +16,18 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: ruff check .
       - run: ruff format --check .
-      - run: pytest
+      - run: pytest -m "not llm_live"
+
+  llm-eval:
+    runs-on: ubuntu-latest
+    needs: test
+    env:
+      LEDGERLENS_LLM_API_KEY: ${{ secrets.LEDGERLENS_LLM_API_KEY }}
+      LEDGERLENS_LLM_MODEL: ${{ vars.LEDGERLENS_LLM_MODEL || 'gpt-4o-mini' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: pytest -m llm_live -rs

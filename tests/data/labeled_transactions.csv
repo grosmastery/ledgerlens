@@ -1,0 +1,28 @@
+description,type,expected
+SILPO supermarket Kyiv,expense,groceries
+ATB market 1123,expense,groceries
+Novus hypermarket,expense,groceries
+Puzata Hata lunch,expense,dining
+Starbucks coffee,expense,dining
+Glovo restaurant order,expense,dining
+Uber trip,expense,transport
+Bolt ride,expense,transport
+Kyiv metro top-up,expense,transport
+WOG fuel station,expense,transport
+Kyivenergo electricity bill,expense,utilities
+Kyivstar mobile top-up,expense,utilities
+Apartment rent December,expense,housing
+Pharmacy D.S.,expense,health
+Dental clinic visit,expense,health
+Multiplex cinema tickets,expense,entertainment
+Steam game purchase,expense,entertainment
+Netflix subscription,expense,subscriptions
+Spotify Premium,expense,subscriptions
+Rozetka electronics order,expense,shopping
+Zara clothing store,expense,shopping
+Ryanair flight booking,expense,travel
+Booking.com hotel reservation,expense,travel
+Salary ACME Corp,income,income
+Freelance payment Upwork,income,income
+Transfer to savings account,expense,transfers
+Card to card transfer,expense,transfers

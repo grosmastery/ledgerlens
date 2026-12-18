@@ -37,6 +37,7 @@ include = ["app*"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+markers = ["llm_live: calls a real LLM API and is skipped without LEDGERLENS_LLM_API_KEY"]
 
 [tool.ruff]
 line-length = 100

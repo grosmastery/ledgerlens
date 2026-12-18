@@ -54,6 +54,7 @@ class ImportResult(BaseModel):
     imported: int
     duplicates: int
     categorized: int
+    categorized_by_llm: int
 
 
 class RuleCreate(BaseModel):
@@ -86,6 +87,7 @@ class RuleRead(BaseModel):
 
 class RecategorizeResult(BaseModel):
     updated: int
+    categorized_by_llm: int
 
 
 class Summary(BaseModel):

@@ -3,11 +3,11 @@ from typing import Annotated
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import func, select
 
-from app.api.deps import AccountDep, PeriodDep, SessionDep
+from app.api.deps import AccountDep, LLMCategorizerDep, PeriodDep, SessionDep
 from app.config import get_settings
 from app.models import Transaction
 from app.schemas import ImportResult, RecategorizeResult, TransactionPage
-from app.services.categorizer import categorize, load_rules
+from app.services.categorizer import decide_categories, load_rules
 from app.services.importer import StatementError, parse_statement
 
 router = APIRouter(prefix="/accounts/{account_id}", tags=["transactions"])
@@ -17,6 +17,7 @@ router = APIRouter(prefix="/accounts/{account_id}", tags=["transactions"])
 async def import_statement(
     account: AccountDep,
     session: SessionDep,
+    llm: LLMCategorizerDep,
     file: Annotated[UploadFile, File(description="CSV bank statement")],
     day_first: Annotated[bool, Query(description="Parse dates as DD/MM/YYYY")] = False,
 ) -> ImportResult:
@@ -39,18 +40,22 @@ async def import_statement(
             )
         )
     )
-    rules = await load_rules(session)
+    fresh = [item for item in parsed if item.fingerprint not in existing]
+    decisions = await decide_categories(
+        [(item.description, item.amount_cents) for item in fresh],
+        await load_rules(session),
+        llm,
+    )
     new_transactions = [
         Transaction(
             account_id=account.id,
             booked_on=item.booked_on,
             description=item.description,
             amount_cents=item.amount_cents,
-            category=categorize(item.description, rules),
+            category=decision.category,
             fingerprint=item.fingerprint,
         )
-        for item in parsed
-        if item.fingerprint not in existing
+        for item, decision in zip(fresh, decisions, strict=True)
     ]
     session.add_all(new_transactions)
     await session.commit()
@@ -59,7 +64,8 @@ async def import_statement(
         received=len(parsed),
         imported=len(new_transactions),
         duplicates=len(parsed) - len(new_transactions),
-        categorized=sum(1 for item in new_transactions if item.category is not None),
+        categorized=sum(1 for decision in decisions if decision.category is not None),
+        categorized_by_llm=sum(1 for decision in decisions if decision.source == "llm"),
     )
 
 
@@ -94,16 +100,24 @@ async def list_transactions(
 
 
 @router.post("/transactions/recategorize", response_model=RecategorizeResult)
-async def recategorize(account: AccountDep, session: SessionDep) -> RecategorizeResult:
-    rules = await load_rules(session)
-    transactions = await session.scalars(
-        select(Transaction).where(Transaction.account_id == account.id)
+async def recategorize(
+    account: AccountDep, session: SessionDep, llm: LLMCategorizerDep
+) -> RecategorizeResult:
+    transactions = list(
+        await session.scalars(select(Transaction).where(Transaction.account_id == account.id))
+    )
+    decisions = await decide_categories(
+        [(item.description, item.amount_cents) for item in transactions],
+        await load_rules(session),
+        llm,
     )
     updated = 0
-    for transaction in transactions:
-        category = categorize(transaction.description, rules)
-        if category != transaction.category:
-            transaction.category = category
+    for transaction, decision in zip(transactions, decisions, strict=True):
+        if decision.category != transaction.category:
+            transaction.category = decision.category
             updated += 1
     await session.commit()
-    return RecategorizeResult(updated=updated)
+    return RecategorizeResult(
+        updated=updated,
+        categorized_by_llm=sum(1 for decision in decisions if decision.source == "llm"),
+    )

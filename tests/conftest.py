@@ -4,12 +4,16 @@ from collections.abc import AsyncIterator
 os.environ.setdefault("LEDGERLENS_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 
 import pytest
+from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
+from app.api.deps import get_llm_categorizer
 from app.database import Base, get_session
 from app.main import create_app
+from app.services.llm_categorizer import LLMCategorizer
+from tests.llm_fakes import FakeLLMClient
 
 
 @pytest.fixture
@@ -26,7 +30,7 @@ async def session_factory() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
 
 
 @pytest.fixture
-async def client(session_factory: async_sessionmaker[AsyncSession]) -> AsyncIterator[AsyncClient]:
+def application(session_factory: async_sessionmaker[AsyncSession]) -> FastAPI:
     application = create_app()
 
     async def override_session() -> AsyncIterator[AsyncSession]:
@@ -34,6 +38,16 @@ async def client(session_factory: async_sessionmaker[AsyncSession]) -> AsyncIter
             yield session
 
     application.dependency_overrides[get_session] = override_session
+    application.dependency_overrides[get_llm_categorizer] = lambda: None
+    return application
+
+
+def use_llm(application: FastAPI, client: FakeLLMClient) -> None:
+    application.dependency_overrides[get_llm_categorizer] = lambda: LLMCategorizer(client)
+
+
+@pytest.fixture
+async def client(application: FastAPI) -> AsyncIterator[AsyncClient]:
     transport = ASGITransport(app=application)
     async with AsyncClient(transport=transport, base_url="http://test") as http_client:
         yield http_client
